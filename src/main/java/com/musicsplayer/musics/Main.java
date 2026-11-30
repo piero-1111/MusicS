@@ -1,6 +1,8 @@
 package com.musicsplayer.musics;
 
+import com.musicsplayer.musics.model.Playlist;
 import com.musicsplayer.musics.model.Song;
+import com.musicsplayer.musics.service.AudioPlayerService;
 import javafx.application.Application;
 import javafx.geometry.Insets;
 import javafx.scene.Scene;
@@ -16,6 +18,7 @@ import javafx.stage.FileChooser;
 import javafx.stage.Stage;
 import javafx.geometry.Pos;
 
+
 import java.io.File;
 
 public class Main extends Application {
@@ -24,21 +27,27 @@ public class Main extends Application {
         public void start(Stage stage)  {
             BorderPane borderPane = new BorderPane();
             ListView<Song> listView = new ListView<>();
+            Playlist playlist = new Playlist();
+            AudioPlayerService audioPlayerService = new AudioPlayerService();
+
             listView.setCellFactory(param -> new ListCell<Song>() {
             @Override
                 protected void updateItem(Song song, boolean empty) {
                 super.updateItem(song, empty);
-                if (empty){
+                if (empty || song == null){
                     setText(null);
                 } else {
                     setText(song.getName());
                 }
             }
             });
+            listView.setItems(playlist.getPlaylist());
 
             Button btnAgregarCancion   = new Button("Agregar Musica");
+            Button btnEliminarCancion = new Button("Eliminar musica");
             VBox panelLateral = new VBox(new Label("Biblioteca"),
                     btnAgregarCancion,
+                    btnEliminarCancion,
                     listView);
             borderPane.setLeft(panelLateral);
             panelLateral.setStyle(
@@ -59,7 +68,14 @@ public class Main extends Application {
                 File cancion  = fileChooser.showOpenDialog(stage);
                 if (cancion != null) {
                     Song song = new Song(cancion);
-                    listView.getItems().add(song);
+                    playlist.addSong(song);
+                }
+            });
+
+            btnEliminarCancion.setOnAction(e -> {
+                Song cancionSeleccionada = listView.getSelectionModel().getSelectedItem();
+                if(cancionSeleccionada!= null){
+                    playlist.removeSong(cancionSeleccionada);
                 }
             });
 
@@ -70,6 +86,8 @@ public class Main extends Application {
            listView.getSelectionModel().selectedItemProperty().addListener((observable, oldValue, newValue) -> {
                if (newValue != null) {
                    cancionSelecionada.setText(newValue.getName());
+               } else {
+                   cancionSelecionada.setText("Ninguna canción seleccionada");
                }
            });
             borderPane.setCenter(panelCentral);
@@ -80,7 +98,17 @@ public class Main extends Application {
             panelCentral.setSpacing(10);
             panelCentral.setAlignment(Pos.CENTER);
 
-            HBox controles = new HBox(new Label("Controles de reproduccion"));
+
+
+            //Controles
+            Button btnPlay = new Button("Play");
+            Button btnStop = new Button("Stop");
+            Button btnPause = new Button("Pause");
+            HBox controles = new HBox(
+                    btnPlay,
+                    btnStop,
+                    btnPause
+            );
             borderPane.setBottom(controles);
             controles.setStyle(
                     "-fx-background-color: #213056;"
@@ -89,6 +117,18 @@ public class Main extends Application {
             controles.setSpacing(20);
             controles.setAlignment(Pos.CENTER);
 
+            btnPlay.setOnAction(e -> {
+               Song song = listView.getSelectionModel().getSelectedItem();
+               if(song != null){
+                   audioPlayerService.play(song);
+               }
+            });
+            btnStop.setOnAction(e -> {
+               audioPlayerService.stop();
+            });
+            btnPause.setOnAction(e -> {
+                audioPlayerService.pause();
+            });
 
             Scene scene = new Scene(borderPane, 800,500);
             stage.setTitle("MusicS Player");
