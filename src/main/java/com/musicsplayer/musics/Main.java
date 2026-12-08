@@ -1,22 +1,21 @@
 package com.musicsplayer.musics;
 
+import com.musicsplayer.musics.controller.PlayerController;
 import com.musicsplayer.musics.model.Playlist;
 import com.musicsplayer.musics.model.Song;
 import com.musicsplayer.musics.service.AudioPlayerService;
+import com.musicsplayer.musics.service.FileService;
+import javafx.animation.KeyFrame;
+import javafx.animation.Timeline;
 import javafx.application.Application;
 import javafx.geometry.Insets;
 import javafx.scene.Scene;
-import javafx.scene.control.Button;
-import javafx.scene.control.Label;
-import javafx.scene.control.ListCell;
-import javafx.scene.control.ListView;
-import javafx.scene.layout.BorderPane;
-import javafx.scene.layout.HBox;
-import javafx.scene.layout.Priority;
-import javafx.scene.layout.VBox;
+import javafx.scene.control.*;
+import javafx.scene.layout.*;
 import javafx.stage.FileChooser;
 import javafx.stage.Stage;
 import javafx.geometry.Pos;
+import javafx.util.Duration;
 
 
 import java.io.File;
@@ -29,7 +28,10 @@ public class Main extends Application {
             ListView<Song> listView = new ListView<>();
             Playlist playlist = new Playlist();
             AudioPlayerService audioPlayerService = new AudioPlayerService();
+            FileService fileService = new FileService();
 
+            PlayerController playerController = new PlayerController(playlist, audioPlayerService, fileService);
+            playerController.loadPlaylist();
             listView.setCellFactory(param -> new ListCell<Song>() {
             @Override
                 protected void updateItem(Song song, boolean empty) {
@@ -66,17 +68,15 @@ public class Main extends Application {
                 fileChooser.setTitle("Seleccionar canción");
                 fileChooser.getExtensionFilters().add(filter);
                 File cancion  = fileChooser.showOpenDialog(stage);
-                if (cancion != null) {
-                    Song song = new Song(cancion);
-                    playlist.addSong(song);
-                }
+
+                Song song = new Song(cancion);
+                playerController.addSong(song);
+
             });
 
             btnEliminarCancion.setOnAction(e -> {
                 Song cancionSeleccionada = listView.getSelectionModel().getSelectedItem();
-                if(cancionSeleccionada!= null){
-                    playlist.removeSong(cancionSeleccionada);
-                }
+                playerController.removeSong(cancionSeleccionada);
             });
 
 
@@ -104,30 +104,126 @@ public class Main extends Application {
             Button btnPlay = new Button("Play");
             Button btnStop = new Button("Stop");
             Button btnPause = new Button("Pause");
+
+            Label currentTimeLabel = new Label("00:00");
+            currentTimeLabel.setStyle(
+                    "-fx-text-fill: white;"+
+                    "-fx-font-weight: 300; "
+            );
+
+            Label totalTimeLabel = new Label("00:00");
+            totalTimeLabel.setStyle(
+                            "-fx-text-fill: white;"+
+                                    "-fx-font-weight: 300; "
+
+            );
+            Region spacer = new Region();
+            HBox.setHgrow(spacer,Priority.ALWAYS);
+            HBox timeConteiner = new HBox(
+                    currentTimeLabel,
+                    spacer,
+                    totalTimeLabel);
+            timeConteiner.setAlignment(Pos.CENTER);
+
+
+            Slider progressSlider = new Slider(0,1,0);
+            boolean[] actualizandoSlider = {false};
+            Timeline timeline = new Timeline(
+                    new KeyFrame(Duration.millis(100), e ->{
+                        if(!progressSlider.isValueChanging()){
+                            actualizandoSlider[0] = true;
+                            progressSlider.setValue(audioPlayerService.getProgress());
+                            actualizandoSlider[0] = false;
+                        }
+                        currentTimeLabel.setText(audioPlayerService.formatTime(audioPlayerService.getCurrentTime()));
+                        totalTimeLabel.setText(audioPlayerService.formatTime(audioPlayerService.getTotalDuration()));
+                    })
+            );
+
+            progressSlider.valueProperty().addListener((observable, oldValue, newValue) -> {
+                if(!actualizandoSlider[0]&&!progressSlider.isValueChanging()){
+                    audioPlayerService.seek(newValue.doubleValue());
+                }
+            });
+            progressSlider.valueChangingProperty().addListener((observable, wasChanging, isNowChanging) -> {
+               if(!isNowChanging){
+                   audioPlayerService.seek(progressSlider.getValue());
+               }
+            });
+
+
+            timeline.setCycleCount(Timeline.INDEFINITE);
+            timeline.play();
+
+            Slider sliderVolume = new Slider(0,100,50);
+            sliderVolume.setShowTickMarks(false);
+            sliderVolume.setShowTickLabels(false);
+            sliderVolume.setPrefWidth(120);
+            Button muteButton = new Button("Mute");
+            boolean[] muted = {false};
+            double[] previousVolume = {0.5};
+            boolean[] chagingVolumeP = {false};
+            sliderVolume.valueProperty().addListener((observable, oldValue, newValue) -> {
+                if(!chagingVolumeP[0] && muted[0]){
+                    muted[0] = false;
+                }
+                audioPlayerService.setVolume(newValue.doubleValue()/100);
+
+            });
+
+            muteButton.setOnAction(e -> {
+
+                if(!muted[0]){
+                    previousVolume[0] = sliderVolume.getValue()/100;
+                    chagingVolumeP[0] = true;
+                    sliderVolume.setValue(0);
+                    chagingVolumeP[0] = false;
+                    muted[0] = true;
+                } else {
+                    chagingVolumeP[0] = true;
+                    sliderVolume.setValue(previousVolume[0]*100);
+                    chagingVolumeP[0] = false;
+                    muted[0] = false;
+                }
+            });
+
             HBox controles = new HBox(
                     btnPlay,
                     btnStop,
-                    btnPause
+                    btnPause,
+                    sliderVolume,
+                    muteButton
             );
-            borderPane.setBottom(controles);
             controles.setStyle(
                     "-fx-background-color: #213056;"
             );
             controles.setPadding(new Insets(10));
             controles.setSpacing(20);
             controles.setAlignment(Pos.CENTER);
+            VBox barraInferior = new VBox(
+                    timeConteiner,
+                    progressSlider,
+                    controles
+            );
+            barraInferior.setStyle(
+                    "-fx-background-color: #213056 ;"
+            );
+            barraInferior.setAlignment(Pos.CENTER);
+            barraInferior.setSpacing(20);
+            barraInferior.setPadding(new Insets(10));
+
+            borderPane.setBottom(barraInferior);
+
 
             btnPlay.setOnAction(e -> {
                Song song = listView.getSelectionModel().getSelectedItem();
-               if(song != null){
-                   audioPlayerService.play(song);
-               }
+               playerController.play(song);
             });
             btnStop.setOnAction(e -> {
-               audioPlayerService.stop();
+               playerController.stop();
             });
             btnPause.setOnAction(e -> {
-                audioPlayerService.pause();
+                playerController.pause();
             });
 
             Scene scene = new Scene(borderPane, 800,500);
